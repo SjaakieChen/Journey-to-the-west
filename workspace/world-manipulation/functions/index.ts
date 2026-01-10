@@ -1,7 +1,9 @@
 // Export types
-export type { SettlementCluster } from './types';
+export type { SettlementCluster, ClusterCellInfo, Road } from './types';
 
 // Export functions
-export { determineSettlementClusters } from './settlementClusters';
-export { findExits } from './findExits';
-export { findNeighbors, findNeighborsAt, findNeighborsByTerrain } from './neighbors';
+export { getSettlementClusters } from './getSettlementClusters';
+export { getExitsCluster } from './getExitsCluster';
+export { getClusterCells } from './getClusterCells';
+export { getCellNeighbors, findNeighborsAt, findNeighborsByTerrain } from './getCellNeighbors';
+export { getRoads } from './getRoads';

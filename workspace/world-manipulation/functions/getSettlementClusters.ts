@@ -11,14 +11,14 @@ function defaultSettlementPredicate(cell: Cell): boolean {
 }
 
 /**
- * Determines all settlement clusters in the grid using flood-fill algorithm.
+ * Gets all settlement clusters in the grid using flood-fill algorithm.
  * 
  * @param grid - The grid to scan for settlement clusters
  * @param predicate - Optional function to determine if a cell belongs to a settlement.
  *                    Defaults to checking for settlementName or BUILDING terrain
  * @returns Array of SettlementCluster objects, each with a unique UID
  */
-export function determineSettlementClusters(
+export function getSettlementClusters(
   grid: Grid,
   predicate?: (cell: Cell) => boolean
 ): SettlementCluster[] {

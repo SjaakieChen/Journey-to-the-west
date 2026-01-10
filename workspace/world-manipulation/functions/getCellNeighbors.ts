@@ -3,14 +3,14 @@ import { Cell } from '../Cell';
 import { TerrainType } from '../types';
 
 /**
- * Finds neighboring cells for a given cell.
+ * Gets neighboring cells for a given cell.
  * Wrapper around grid.getNeighbors() for convenience.
  * 
  * @param grid - The grid containing the cell
- * @param cell - The cell to find neighbors for
+ * @param cell - The cell to get neighbors for
  * @returns Array of neighboring cells (4-directional), or empty array if cell is null
  */
-export function findNeighbors(grid: Grid, cell: Cell | null): Cell[] {
+export function getCellNeighbors(grid: Grid, cell: Cell | null): Cell[] {
   if (!cell) {
     return [];
   }

@@ -4,7 +4,7 @@ import { Cell } from './Cell';
 import { TerrainGenerator, TerrainTheme, NoiseParams, DungeonParams, DEFAULT_NOISE_PARAMS, DEFAULT_DUNGEON_PARAMS } from './TerrainGenerator';
 import { TerrainType } from './types';
 import { Map as RotMap } from 'rot-js';
-import { determineSettlementClusters, findExits, SettlementCluster } from './functions';
+import { getSettlementClusters, getExitsCluster, SettlementCluster } from './functions';
 
 // Color mapping for terrain types (base colors)
 const TERRAIN_COLORS: Record<TerrainType, number> = {
@@ -441,7 +441,7 @@ async function main() {
     renderer.render(grid);
     
     // Detect settlement clusters after terrain generation
-    settlementClusters = determineSettlementClusters(grid, (cell) => cell.isSettlement === true);
+    settlementClusters = getSettlementClusters(grid, (cell) => cell.isSettlement === true);
     
     updateInfoText();
   }
@@ -550,7 +550,7 @@ async function main() {
       renderer.render(grid);
       
       // Detect settlement clusters after map import
-      settlementClusters = determineSettlementClusters(grid, (cell) => cell.isSettlement === true);
+      settlementClusters = getSettlementClusters(grid, (cell) => cell.isSettlement === true);
       
       updateInfoText();
       centerGrid();
@@ -857,7 +857,7 @@ async function main() {
           
           // If cluster found, get exits
           if (cluster) {
-            exits = findExits(grid, cluster.uid, settlementClusters);
+            exits = getExitsCluster(grid, cluster.uid, settlementClusters);
           }
           
           showTooltip(x, y, cell, cluster, exits);

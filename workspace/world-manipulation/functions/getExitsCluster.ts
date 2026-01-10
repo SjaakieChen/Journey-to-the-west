@@ -4,7 +4,7 @@ import { TerrainType } from '../types';
 import { SettlementCluster } from './types';
 
 /**
- * Finds all cells in a settlement cluster that border a road (isRoad === true).
+ * Gets all cells in a settlement cluster that border a road (isRoad === true).
  * These cells represent exits/entrances to the settlement.
  * 
  * @param grid - The grid containing the cells
@@ -12,7 +12,7 @@ import { SettlementCluster } from './types';
  * @param clusters - Array of all settlement clusters to search
  * @returns Array of cells that border roads, or empty array if cluster not found or has no exits
  */
-export function findExits(
+export function getExitsCluster(
   grid: Grid,
   clusterUid: string,
   clusters: SettlementCluster[]
