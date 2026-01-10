@@ -1,6 +1,7 @@
-import { Grid } from '../../workspace/world-manipulation/Grid';
-import { Cell } from '../../workspace/world-manipulation/Cell';
-import { TerrainType } from '../../workspace/world-manipulation/types';
+import { expect } from 'vitest';
+import { Grid } from '../../src/world-manipulation/Grid';
+import { Cell } from '../../src/world-manipulation/Cell';
+import { TerrainType } from '../../src/world-manipulation/types';
 
 /**
  * Creates a test grid with specified dimensions

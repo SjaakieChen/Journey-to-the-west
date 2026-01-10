@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { Grid } from '../../workspace/world-manipulation/Grid';
-import { findNeighborsAt } from '../../workspace/world-manipulation/functions/getCellNeighbors';
+import { Grid } from '../../src/world-manipulation/Grid';
+import { findNeighborsAt } from '../../src/world-manipulation/functions/getCellNeighbors';
 import { createTestGrid, getCellPositions } from './test-helpers';
 
 describe('findNeighborsAt', () => {

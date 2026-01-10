@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { Grid } from '../../workspace/world-manipulation/Grid';
-import { TerrainType } from '../../workspace/world-manipulation/types';
-import { getSettlementClusters, getExitsCluster } from '../../workspace/world-manipulation/functions';
+import { Grid } from '../../src/world-manipulation/Grid';
+import { TerrainType } from '../../src/world-manipulation/types';
+import { getSettlementClusters, getExitsCluster } from '../../src/world-manipulation/functions';
 import {
   createTestGrid,
   createSettlementTestGrid,

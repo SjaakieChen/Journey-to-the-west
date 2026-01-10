@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { Grid } from '../../workspace/world-manipulation/Grid';
-import { TerrainType } from '../../workspace/world-manipulation/types';
-import { findNeighborsByTerrain } from '../../workspace/world-manipulation/functions/getCellNeighbors';
+import { Grid } from '../../src/world-manipulation/Grid';
+import { TerrainType } from '../../src/world-manipulation/types';
+import { findNeighborsByTerrain } from '../../src/world-manipulation/functions/getCellNeighbors';
 import { createMixedTerrainGrid, createTestGrid, getCellPositions } from './test-helpers';
 
 describe('findNeighborsByTerrain', () => {

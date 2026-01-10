@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { Grid } from '../../workspace/world-manipulation/Grid';
-import { TerrainType } from '../../workspace/world-manipulation/types';
+import { Grid } from '../../src/world-manipulation/Grid';
+import { TerrainType } from '../../src/world-manipulation/types';
 import {
   getSettlementClusters,
   getExitsCluster,
   getClusterCells,
   getCellNeighbors,
-} from '../../workspace/world-manipulation/functions';
+} from '../../src/world-manipulation/functions';
 
 describe('Integration: World Generation → Settlement Detection → Exit Analysis', () => {
   describe('Simple Settlement with Roads workflow', () => {
