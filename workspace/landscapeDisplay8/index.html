@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2.5D Voxel Landscape Viewer - Display 8</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .subtitle {
+            color: rgba(255,255,255,0.9);
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 1.1em;
+        }
+
+        .viewport-section {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #landscape-demo-8 {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #f0f0f0;
+            border-radius: 8px;
+            padding: 20px;
+            min-height: 400px;
+            width: 100%;
+        }
+
+        canvas {
+            display: block;
+            border: 3px solid #667eea;
+            border-radius: 4px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .instructions {
+            background: #e7f3ff;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+            width: 100%;
+        }
+
+        .instructions ul {
+            margin-left: 20px;
+            margin-top: 10px;
+        }
+
+        .instructions li {
+            margin: 5px 0;
+        }
+
+        code {
+            background: #e9ecef;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>2.5D Voxel Landscape Viewer</h1>
+        <p class="subtitle">Interactive parallax viewer with 200m depth and shadow system</p>
+
+        <div class="viewport-section">
+            <h2>Viewport</h2>
+            <div id="landscape-demo-8"></div>
+
+            <div class="instructions">
+                <strong>Controls:</strong>
+                <ul>
+                    <li>Use the GUI panel (top-right) to adjust viewer position and sun settings</li>
+                    <li>Notice how objects at different depths move at different rates (parallax)</li>
+                    <li>Background is at 200m distance for strong parallax effect</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Load your bundled JavaScript here -->
+    <script type="module" src="./demo.ts"></script>
+</body>
+</html>

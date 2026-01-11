@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2.5D Voxel Parallax Studio</title>
+    <style>
+        body { 
+            margin: 0; 
+            background-color: #111; 
+            font-family: sans-serif; 
+            overflow: hidden; 
+        }
+        
+        /* The View Window */
+        #canvas-container {
+            width: 800px;
+            height: 800px; /* Square View */
+            margin: 20px auto;
+            position: relative;
+            background: #000;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+            overflow: hidden; /* Clips content outside the square */
+        }
+
+        /* The 1/4 Horizon Guide Line */
+        #horizon-guide {
+            position: absolute;
+            bottom: 25%; /* 1/4 from bottom */
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background-color: rgba(255, 0, 0, 0.3);
+            border-top: 1px dashed red;
+            pointer-events: none; /* Let mouse clicks pass through */
+            z-index: 10;
+        }
+        
+        #instructions {
+            text-align: center;
+            color: #aaa;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="instructions">
+    Use the controls on the right to move and resize.<br>
+    Align the object shadow with the <b>Red Dashed Line</b> (1/4 Height).
+</div>
+
+<div id="canvas-container">
+    <div id="horizon-guide"></div>
+    <canvas id="canvas"></canvas>
+</div>
+
+<!-- Import Three.js and Lil-GUI -->
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
+import { ParallaxScene, exampleVoxelData } from './index.ts';
+
+// --- CONFIGURATION ---
+const VIEW_W = 800;
+const VIEW_H = 800;
+
+// 1. CANVAS SETUP
+const canvas = document.getElementById('canvas');
+canvas.width = VIEW_W;
+canvas.height = VIEW_H;
+
+// 2. SCENE SETUP
+const scene = new ParallaxScene({
+  backgroundImage: '../../artAssets/landscape2.png',
+  voxelData: exampleVoxelData,
+  perceivedDepth: 0,
+  perceivedHeight: 0.5,
+  cameraDepth: 30,
+  backgroundDepth: -50,
+  cameraFOV: 35,
+  cameraHeight: 8,
+  backgroundVerticalOffset: 0,
+  ambientLightIntensity: 0.5,
+  directionalLightIntensity: 1.2,
+  shadowOpacity: 0.4
+}, canvas);
+
+// Add initial voxel object at center
+let currentObjectId = scene.addVoxelObject(exampleVoxelData, 0);
+
+// 3. GUI CONTROLS
+const gui = new GUI({ title: "2.5D Settings" });
+const params = {
+    // Navigation
+    cameraScroll: 0,
+    
+    // Camera / View
+    camHeight: 8,
+    camDistance: 30,
+    
+    // Object
+    objScale: 1.0,
+    objDepth: 0, // Z position
+    objX: 0, // X position in meters
+    
+    // Background
+    bgDepth: -50,
+    bgHeightOffset: 0
+};
+
+// --- SCROLL / MOVEMENT ---
+gui.add(params, 'cameraScroll', -50, 50).name('Scroll (Move L/R)').onChange(val => {
+    scene.setCameraPosition(val);
+});
+
+// --- OBJECT PARAMETERS ---
+const folderObj = gui.addFolder('Voxel Object');
+folderObj.add(params, 'objScale', 0.1, 20).name('Size').onChange(val => {
+    const group = scene.getVoxelObject(currentObjectId);
+    if (group) {
+        group.scale.set(val, val, val);
+    }
+});
+folderObj.add(params, 'objDepth', -50, 50).name('Depth (Z)').onChange(val => {
+    const group = scene.getVoxelObject(currentObjectId);
+    if (group) {
+        group.position.z = val;
+    }
+});
+folderObj.add(params, 'objX', -50, 50).name('X Position').onChange(val => {
+    const group = scene.getVoxelObject(currentObjectId);
+    if (group) {
+        group.position.x = val;
+    }
+});
+
+// --- CAMERA / HORIZON PARAMETERS ---
+const folderCam = gui.addFolder('Camera & Horizon');
+folderCam.add(params, 'camHeight', 1, 20).name('Cam Height (Y)').onChange(val => {
+    scene.setCameraPosition(params.cameraScroll, val);
+});
+folderCam.add(params, 'camDistance', 10, 60).name('Cam Distance (Z)').onChange(val => {
+    scene.setCameraPosition(params.cameraScroll, params.camHeight, val);
+});
+
+// --- BACKGROUND PARAMETERS ---
+const folderBg = gui.addFolder('Background Image');
+folderBg.add(params, 'bgDepth', -100, -20).name('BG Distance').onChange(val => {
+    // Note: This would require recreating the scene in a real implementation
+    // For demo purposes, we'll just log it
+    console.log('Background depth changed to:', val, '(requires scene recreation)');
+});
+folderBg.add(params, 'bgHeightOffset', -20, 20).name('BG Vertical').onChange(val => {
+    // Note: This would require updating the scene config in a real implementation
+    console.log('Background vertical offset changed to:', val, '(requires scene update)');
+});
+
+// 4. ANIMATION LOOP
+function animate() {
+    requestAnimationFrame(animate);
+    
+    // Subtle rotation for the object to show 3D nature
+    const group = scene.getVoxelObject(currentObjectId);
+    if (group) {
+        group.rotation.y = Math.sin(Date.now() * 0.001) * 0.2;
+    }
+
+    scene.render();
+}
+animate();
+
+// Handle Resize
+window.addEventListener('resize', () => {
+    // Keep square ratio logic inside container
+    // In a real app you might want to resize the canvas element itself.
+});
+
+console.log('2.5D Voxel Parallax Studio initialized!');
+</script>
+</body>
+</html>

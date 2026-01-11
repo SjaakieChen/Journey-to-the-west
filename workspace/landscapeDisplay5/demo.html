@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Realistic 2.5D Voxel View</title>
+    <style>
+        body { 
+            margin: 0; 
+            background: #111; 
+            display: flex; 
+            flex-direction: column;
+            align-items: center; 
+            justify-content: center;
+            min-height: 100vh; 
+            font-family: sans-serif; 
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        
+        /* Main content area */
+        #main-content {
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+            max-width: 1400px;
+            width: 100%;
+        }
+        
+        /* The Viewport Container - Square */
+        #view-container {
+            width: 80vh;
+            height: 80vh;
+            max-width: 800px;
+            max-height: 800px;
+            position: relative;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            border: 2px solid #333;
+            flex-shrink: 0;
+        }
+        
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            pointer-events: none;
+            text-shadow: 1px 1px 2px black;
+            z-index: 10;
+        }
+
+        #slider-container {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            text-align: center;
+            color: white;
+            z-index: 10;
+        }
+        
+        input[type=range] { 
+            width: 100%; 
+            cursor: pointer; 
+        }
+        
+        /* Controls Panel */
+        #controls-panel {
+            background: #222;
+            border: 1px solid #444;
+            border-radius: 8px;
+            padding: 20px;
+            color: white;
+            min-width: 300px;
+            max-width: 400px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.3);
+        }
+        
+        #controls-panel h3 {
+            margin-top: 0;
+            margin-bottom: 20px;
+            color: #4fc3f7;
+        }
+        
+        .control-group {
+            margin-bottom: 15px;
+        }
+        
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 14px;
+            color: #ccc;
+        }
+        
+        .control-group .slider-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .control-group input[type=range] {
+            flex: 1;
+            cursor: pointer;
+        }
+        
+        .control-group .slider-value {
+            min-width: 50px;
+            text-align: right;
+            font-size: 14px;
+            color: #4fc3f7;
+            font-weight: bold;
+        }
+        
+        #addButton {
+            width: 100%;
+            padding: 12px;
+            background: #4fc3f7;
+            border: none;
+            border-radius: 4px;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 10px;
+            margin-bottom: 20px;
+        }
+        
+        #addButton:hover {
+            background: #29b6f6;
+        }
+        
+        #addButton:active {
+            background: #0288d1;
+        }
+        
+        #objectsList {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid #444;
+        }
+        
+        #objectsList h4 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 14px;
+            color: #aaa;
+        }
+        
+        .object-item {
+            padding: 8px;
+            margin-bottom: 8px;
+            background: #333;
+            border-radius: 4px;
+            font-size: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .object-item-info {
+            flex: 1;
+        }
+        
+        .object-item button {
+            padding: 4px 10px;
+            background: #f44336;
+            border: none;
+            border-radius: 3px;
+            color: white;
+            font-size: 11px;
+            cursor: pointer;
+        }
+        
+        .object-item button:hover {
+            background: #d32f2f;
+        }
+        
+        #objectsList .empty {
+            color: #888;
+            font-style: italic;
+            text-align: center;
+            padding: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="main-content">
+    <div id="view-container">
+        <div id="ui-layer">
+            <h2>2.5D Parallax View</h2>
+            <p>Human Height (1.7m)</p>
+        </div>
+        <div id="slider-container">
+            <label>Walk Left / Right</label><br>
+            <input type="range" id="moveSlider" min="-15" max="15" step="0.1" value="0">
+        </div>
+        <canvas id="canvas"></canvas>
+    </div>
+    
+    <div id="controls-panel">
+        <h3>Add Object</h3>
+        <div class="control-group">
+            <label for="heightSlider">Perceived Height (m)</label>
+            <div class="slider-wrapper">
+                <input type="range" id="heightSlider" min="0.1" max="10" step="0.1" value="1.0">
+                <span class="slider-value" id="heightValue">1.0</span>
+            </div>
+        </div>
+        <div class="control-group">
+            <label for="depthSlider">Depth (m)</label>
+            <div class="slider-wrapper">
+                <input type="range" id="depthSlider" min="1" max="200" step="1" value="10">
+                <span class="slider-value" id="depthValue">10</span>
+            </div>
+        </div>
+        <div class="control-group">
+            <label for="xSlider">Left-Right Offset (m)</label>
+            <div class="slider-wrapper">
+                <input type="range" id="xSlider" min="-50" max="50" step="0.1" value="0">
+                <span class="slider-value" id="xValue">0.0</span>
+            </div>
+        </div>
+        <button id="addButton">Add Object</button>
+        <div id="objectsList">
+            <h4>Placed Objects</h4>
+            <div class="empty">No objects placed yet</div>
+        </div>
+    </div>
+</div>
+
+<!-- Import Three.js via CDN -->
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+    }
+  }
+</script>
+
+<script type="module">
+import { ProjectionScene, exampleVoxelData } from './index.ts';
+
+// --- CONFIGURATION ---
+const CONFIG = {
+    fov: 45,                // Human-like field of view
+    camHeight: 1.7,         // Meters (Human eye level)
+    bgDistance: 500,        // Meters (Far enough to seem static, close enough for resolution)
+    bgHorizonPct: 0.25,     // The ground takes up the bottom 25% of the image
+    imgRatio: 21 / 9,       // Aspect ratio of your background image
+    shadowOpacity: 0.5      // Darkness of the shadow
+};
+
+// --- SETUP ---
+const container = document.getElementById('view-container');
+const canvas = document.getElementById('canvas');
+const width = container.clientWidth;
+const height = container.clientHeight;
+
+canvas.width = width;
+canvas.height = height;
+
+// Create scene
+const scene = new ProjectionScene({
+    fov: CONFIG.fov,
+    camHeight: CONFIG.camHeight,
+    bgDistance: CONFIG.bgDistance,
+    bgHorizonPct: CONFIG.bgHorizonPct,
+    imgRatio: CONFIG.imgRatio,
+    shadowOpacity: CONFIG.shadowOpacity,
+    backgroundImage: '../../artAssets/landscape2.png'
+}, canvas);
+
+// --- INTERACTIVE OBJECT PLACEMENT ---
+
+// Track placed objects
+let placedObjects = [];
+let previewObjectId = null;
+
+// Get UI elements
+const heightSlider = document.getElementById('heightSlider');
+const depthSlider = document.getElementById('depthSlider');
+const xSlider = document.getElementById('xSlider');
+const heightValue = document.getElementById('heightValue');
+const depthValue = document.getElementById('depthValue');
+const xValue = document.getElementById('xValue');
+const addButton = document.getElementById('addButton');
+const objectsList = document.getElementById('objectsList');
+
+// Update object list display
+function updateObjectList() {
+    const emptyDiv = objectsList.querySelector('.empty');
+    if (placedObjects.length === 0) {
+        if (!emptyDiv) {
+            objectsList.innerHTML = '<h4>Placed Objects</h4><div class="empty">No objects placed yet</div>';
+        }
+    } else {
+        objectsList.innerHTML = '<h4>Placed Objects</h4>' + 
+            placedObjects.map((obj, idx) => 
+                `<div class="object-item">
+                    <div class="object-item-info">
+                        ${idx + 1}. Height: ${obj.heightScale.toFixed(1)}m, Depth: ${obj.zDepth}m, X: ${obj.x.toFixed(1)}m
+                    </div>
+                    <button onclick="removeObject(${idx})">Remove</button>
+                </div>`
+            ).join('');
+    }
+}
+
+// Remove object function (needs to be on window for onclick to work)
+window.removeObject = (index) => {
+    const obj = placedObjects[index];
+    scene.removeVoxelObject(obj.id);
+    placedObjects.splice(index, 1);
+    updateObjectList();
+};
+
+// Update preview object
+function updatePreviewObject() {
+    // Remove old preview if it exists
+    if (previewObjectId !== null) {
+        scene.removeVoxelObject(previewObjectId);
+        previewObjectId = null;
+    }
+    
+    // Get current slider values
+    const heightScale = parseFloat(heightSlider.value);
+    const zDepth = parseFloat(depthSlider.value);
+    const x = parseFloat(xSlider.value);
+    
+    // Add new preview object
+    previewObjectId = scene.addVoxelObject(exampleVoxelData, x, zDepth, heightScale);
+}
+
+// Add object button handler
+addButton.addEventListener('click', () => {
+    // Get current values
+    const heightScale = parseFloat(heightSlider.value);
+    const zDepth = parseFloat(depthSlider.value);
+    const x = parseFloat(xSlider.value);
+    
+    // Remove preview object
+    if (previewObjectId !== null) {
+        scene.removeVoxelObject(previewObjectId);
+        previewObjectId = null;
+    }
+    
+    // Add permanent object to scene
+    const objectId = scene.addVoxelObject(exampleVoxelData, x, zDepth, heightScale);
+    
+    // Store object info
+    placedObjects.push({
+        id: objectId,
+        heightScale: heightScale,
+        zDepth: zDepth,
+        x: x
+    });
+    
+    // Update list display
+    updateObjectList();
+    
+    // Reset sliders to defaults for next object
+    heightSlider.value = '1.0';
+    depthSlider.value = '10';
+    xSlider.value = '0';
+    
+    // Update value displays
+    heightValue.textContent = '1.0';
+    depthValue.textContent = '10';
+    xValue.textContent = '0.0';
+    
+    // Create new preview with default values
+    updatePreviewObject();
+});
+
+// Initialize object list
+updateObjectList();
+
+// Set up slider event listeners
+heightSlider.addEventListener('input', (e) => {
+    const value = parseFloat(e.target.value);
+    heightValue.textContent = value.toFixed(1);
+    updatePreviewObject();
+});
+
+depthSlider.addEventListener('input', (e) => {
+    const value = parseFloat(e.target.value);
+    depthValue.textContent = value.toFixed(0);
+    updatePreviewObject();
+});
+
+xSlider.addEventListener('input', (e) => {
+    const value = parseFloat(e.target.value);
+    xValue.textContent = value.toFixed(1);
+    updatePreviewObject();
+});
+
+// Initialize preview object
+updatePreviewObject();
+
+// --- INTERACTION ---
+
+// Handle Viewer Movement (Simulated Walking Left/Right)
+const slider = document.getElementById('moveSlider');
+slider.addEventListener('input', (e) => {
+    const val = parseFloat(e.target.value);
+    
+    // Move Camera
+    scene.setCameraX(val);
+});
+
+// --- ANIMATION LOOP ---
+function animate() {
+    requestAnimationFrame(animate);
+    scene.render();
+}
+animate();
+
+// Handle Window Resize
+window.addEventListener('resize', () => {
+    const container = document.getElementById('view-container');
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    scene.setSize(width, height);
+});
+
+console.log('2.5D Parallax View initialized!');
+console.log('Move the slider to see parallax effect');
+
+</script>
+</body>
+</html>

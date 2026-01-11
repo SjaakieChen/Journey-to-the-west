@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2.5D Voxel Display - Square Viewport</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1a1a1a;
+            color: #ffffff;
+            overflow: hidden;
+        }
+
+        #container {
+            display: flex;
+            height: 100vh;
+        }
+
+        #canvas-wrapper {
+            flex: 1;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #0a0a0a;
+        }
+
+        #canvas {
+            display: block;
+            /* Canvas will be sized to square in JavaScript */
+        }
+
+        #controls {
+            width: 320px;
+            background-color: #2a2a2a;
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: -2px 0 10px rgba(0, 0, 0, 0.5);
+        }
+
+        h1 {
+            font-size: 18px;
+            margin-bottom: 20px;
+            color: #4fc3f7;
+        }
+
+        h2 {
+            font-size: 14px;
+            margin-bottom: 10px;
+            color: #6fd4ff;
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #444;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 12px;
+            color: #aaa;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            margin-bottom: 5px;
+        }
+
+        .value-display {
+            font-size: 12px;
+            color: #4fc3f7;
+            text-align: right;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px;
+            margin-top: 10px;
+            background-color: #4fc3f7;
+            border: none;
+            color: #1a1a1a;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: background-color 0.3s;
+        }
+
+        button:hover {
+            background-color: #6fd4ff;
+        }
+
+        button:active {
+            background-color: #2ba3d4;
+        }
+
+        .pan-controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .pan-btn {
+            flex: 1;
+            padding: 8px;
+            background-color: #666;
+            border: none;
+            color: #fff;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: background-color 0.3s;
+            margin: 0;
+        }
+
+        .pan-btn:hover {
+            background-color: #888;
+        }
+
+        .pan-btn:active {
+            background-color: #444;
+        }
+
+        .info-box {
+            background-color: #333;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 11px;
+            color: #aaa;
+            margin-top: 10px;
+        }
+
+        .info-box strong {
+            color: #4fc3f7;
+        }
+
+        .object-info {
+            background-color: #333;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 11px;
+            color: #aaa;
+            margin-top: 10px;
+        }
+
+        .object-info strong {
+            color: #4fc3f7;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="canvas-wrapper">
+            <canvas id="canvas"></canvas>
+        </div>
+
+        <div id="controls">
+            <h1>2.5D Voxel Display</h1>
+
+            <div class="control-group">
+                <h2>Active Object Position</h2>
+                <label>Distance (depth)</label>
+                <input type="range" id="distance" min="0" max="100" value="20" step="1">
+                <div class="value-display" id="distance-value">20</div>
+
+                <label>Height (visual size)</label>
+                <input type="range" id="height" min="1" max="20" value="5" step="0.5">
+                <div class="value-display" id="height-value">5</div>
+
+                <label>Horizontal Offset</label>
+                <input type="range" id="horizontal" min="-50" max="50" value="0" step="1">
+                <div class="value-display" id="horizontal-value">0</div>
+
+                <label>Vertical Height (relative to horizon)</label>
+                <input type="range" id="vertical-height" min="-20" max="20" value="0" step="0.5">
+                <div class="value-display" id="vertical-height-value">0</div>
+                <div class="info-box">
+                    <strong>Vertical Height:</strong> 0 = at horizon, negative = below, positive = above
+                </div>
+
+                <button id="place-btn">Place Object</button>
+            </div>
+
+            <div class="control-group">
+                <h2>Scene Settings</h2>
+                <label>Horizon Position (ratio from bottom)</label>
+                <input type="range" id="horizon-slider" min="0" max="100" value="33.3" step="0.1">
+                <div class="value-display" id="horizon-value">33.3% (1/3)</div>
+                <div class="info-box">
+                    <strong>Horizon Position:</strong> Where verticalHeight=0 is positioned. 0% = bottom, 100% = top. Default: 33.3% (1/3 from bottom).
+                </div>
+            </div>
+
+            <div class="control-group">
+                <h2>Parallax Settings</h2>
+                <label>Background Speed</label>
+                <input type="range" id="parallax-slider" min="0" max="100" value="15" step="1">
+                <div class="value-display" id="parallax-value">15%</div>
+                <div class="info-box">
+                    <strong>Background Speed:</strong> Controls how fast background scrolls relative to camera. Lower = more parallax effect.
+                </div>
+            </div>
+
+            <div class="control-group">
+                <h2>Camera Pan (Parallax)</h2>
+                <label>Pan Position</label>
+                <input type="range" id="pan-slider" min="-40" max="40" value="0" step="1">
+                <div class="value-display" id="pan-value">0</div>
+
+                <div class="pan-controls">
+                    <button class="pan-btn" id="pan-left">← Left</button>
+                    <button class="pan-btn" id="pan-center">Center</button>
+                    <button class="pan-btn" id="pan-right">Right →</button>
+                </div>
+
+                <div class="info-box">
+                    <strong>Parallax Effect:</strong> Objects move fully while background scrolls 15% as much. Use arrow keys ← → or the slider.
+                </div>
+            </div>
+
+            <div class="control-group">
+                <h2>Placed Objects</h2>
+                <div class="object-info" id="placed-objects-list">
+                    <div style="font-size: 11px; color: #888;">No objects placed yet</div>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <h2>Active Object Info</h2>
+                <div class="object-info" id="object-info">
+                    <strong>Object ID:</strong> active-0<br>
+                    <strong>Distance:</strong> 20<br>
+                    <strong>Height:</strong> 5<br>
+                    <strong>Horizontal:</strong> 0<br>
+                    <strong>Vertical:</strong> 0<br>
+                    <strong>Pan:</strong> 0
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { createVoxelScene, exampleVoxelData } from './index.ts';
+
+        // Ensure square canvas
+        const canvas = document.getElementById('canvas');
+        const wrapper = document.getElementById('canvas-wrapper');
+        
+        function resizeCanvas() {
+            const size = Math.min(wrapper.clientWidth, wrapper.clientHeight);
+            canvas.width = size;
+            canvas.height = size;
+        }
+        
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // Initialize scene
+        const scene = createVoxelScene({
+            canvasElement: canvas,
+            backgroundImage: '../../artAssets/landscape2.png',
+            cameraFOV: 50,
+            cameraHeight: 1.7,
+            enableShadows: true,
+        });
+
+        // Get control elements
+        const distanceSlider = document.getElementById('distance');
+        const heightSlider = document.getElementById('height');
+        const horizontalSlider = document.getElementById('horizontal');
+        const verticalHeightSlider = document.getElementById('vertical-height');
+        const distanceValue = document.getElementById('distance-value');
+        const heightValue = document.getElementById('height-value');
+        const horizontalValue = document.getElementById('horizontal-value');
+        const verticalHeightValue = document.getElementById('vertical-height-value');
+        const panSlider = document.getElementById('pan-slider');
+        const panValue = document.getElementById('pan-value');
+        const panLeftBtn = document.getElementById('pan-left');
+        const panCenterBtn = document.getElementById('pan-center');
+        const panRightBtn = document.getElementById('pan-right');
+        const horizonSlider = document.getElementById('horizon-slider');
+        const horizonValue = document.getElementById('horizon-value');
+        const parallaxSlider = document.getElementById('parallax-slider');
+        const parallaxValue = document.getElementById('parallax-value');
+        const placeBtn = document.getElementById('place-btn');
+        const objectInfo = document.getElementById('object-info');
+        const placedObjectsList = document.getElementById('placed-objects-list');
+
+        // Placement system
+        let activeObjectId = 'active-0';
+        let activeObjectCounter = 0;
+        const placedObjects = new Map(); // Map<objectId, {distance, height, horizontal, vertical}>
+
+        // Initialize horizon slider
+        horizonSlider.addEventListener('input', () => {
+            const ratio = parseFloat(horizonSlider.value) / 100;
+            scene.setHorizonRatio(ratio);
+            horizonValue.textContent = parseFloat(horizonSlider.value).toFixed(1) + '%' + 
+                (ratio === 0.333 ? ' (1/3)' : ratio === 0.5 ? ' (center)' : '');
+            updateObject(); // Update active object position
+        });
+
+        // Initialize parallax slider
+        parallaxSlider.addEventListener('input', () => {
+            const factor = parseFloat(parallaxSlider.value) / 100;
+            scene.setParallaxFactor(factor);
+            parallaxValue.textContent = parallaxSlider.value + '%';
+        });
+
+        // Update value displays
+        distanceSlider.addEventListener('input', () => {
+            distanceValue.textContent = distanceSlider.value;
+            updateObject();
+        });
+
+        heightSlider.addEventListener('input', () => {
+            heightValue.textContent = heightSlider.value;
+            updateObject();
+        });
+
+        horizontalSlider.addEventListener('input', () => {
+            horizontalValue.textContent = horizontalSlider.value;
+            updateObject();
+        });
+
+        verticalHeightSlider.addEventListener('input', () => {
+            verticalHeightValue.textContent = verticalHeightSlider.value;
+            updateObject();
+        });
+
+        // Pan controls
+        panSlider.addEventListener('input', () => {
+            const panPos = parseFloat(panSlider.value);
+            scene.setPan(panPos);
+            panValue.textContent = panPos.toFixed(0);
+            updateObjectInfo();
+        });
+
+        panLeftBtn.addEventListener('click', () => {
+            scene.panBy(-5);
+            updatePanDisplay();
+        });
+
+        panCenterBtn.addEventListener('click', () => {
+            scene.resetPan();
+            updatePanDisplay();
+        });
+
+        panRightBtn.addEventListener('click', () => {
+            scene.panBy(5);
+            updatePanDisplay();
+        });
+
+        function updatePanDisplay() {
+            const currentPan = scene.getPan();
+            panSlider.value = currentPan;
+            panValue.textContent = currentPan.toFixed(0);
+            updateObjectInfo();
+        }
+
+        // Keyboard controls for panning
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') {
+                scene.panBy(-2);
+                updatePanDisplay();
+                e.preventDefault();
+            } else if (e.key === 'ArrowRight') {
+                scene.panBy(2);
+                updatePanDisplay();
+                e.preventDefault();
+            }
+        });
+
+        // Place button handler
+        placeBtn.addEventListener('click', () => {
+            // Store current active object parameters
+            const params = {
+                distance: parseFloat(distanceSlider.value),
+                height: parseFloat(heightSlider.value),
+                horizontal: parseFloat(horizontalSlider.value),
+                vertical: parseFloat(verticalHeightSlider.value),
+            };
+            
+            // Add to placed objects (object stays in scene, just marked as placed)
+            placedObjects.set(activeObjectId, params);
+            
+            // Create new active object
+            activeObjectCounter++;
+            activeObjectId = `active-${activeObjectCounter}`;
+            
+            // Reset sliders to default values
+            distanceSlider.value = 20;
+            heightSlider.value = 5;
+            horizontalSlider.value = 0;
+            verticalHeightSlider.value = 0;
+            
+            // Update displays
+            distanceValue.textContent = distanceSlider.value;
+            heightValue.textContent = heightSlider.value;
+            horizontalValue.textContent = horizontalSlider.value;
+            verticalHeightValue.textContent = verticalHeightSlider.value;
+            
+            // Update the new active object
+            updateObject();
+            updatePlacedObjectsList();
+        });
+
+        // Delete object handler
+        window.deletePlacedObject = (objectId) => {
+            scene.removeVoxelObject(objectId);
+            placedObjects.delete(objectId);
+            updatePlacedObjectsList();
+        };
+
+        // Add/update active object
+        function updateObject() {
+            // Remove existing active object if present
+            const existingIds = scene.getVoxelObjectIds();
+            if (existingIds.includes(activeObjectId)) {
+                scene.removeVoxelObject(activeObjectId);
+            }
+
+            // Add with current parameters
+            scene.addVoxelObject(activeObjectId, exampleVoxelData, {
+                distance: parseFloat(distanceSlider.value),
+                height: parseFloat(heightSlider.value),
+                horizontalOffset: parseFloat(horizontalSlider.value),
+                verticalHeight: parseFloat(verticalHeightSlider.value),
+            });
+
+            updateObjectInfo();
+        }
+
+        // Update placed objects list display
+        function updatePlacedObjectsList() {
+            if (placedObjects.size === 0) {
+                placedObjectsList.innerHTML = '<div style="font-size: 11px; color: #888;">No objects placed yet</div>';
+            } else {
+                placedObjectsList.innerHTML = Array.from(placedObjects.entries()).map(([id, params]) => `
+                    <div style="background-color: #444; padding: 8px; margin-bottom: 5px; border-radius: 4px; display: flex; justify-content: space-between; align-items: center;">
+                        <div style="font-size: 11px;">
+                            <strong>${id}</strong><br>
+                            <span style="color: #aaa;">D:${params.distance} H:${params.height} X:${params.horizontal} Y:${params.vertical}</span>
+                        </div>
+                        <button class="pan-btn" style="padding: 4px 8px; font-size: 10px; background-color: #f44336; margin: 0;" onclick="deletePlacedObject('${id}')">Delete</button>
+                    </div>
+                `).join('');
+            }
+        }
+
+        // Update active object info display
+        function updateObjectInfo() {
+            const distance = parseFloat(distanceSlider.value);
+            const height = parseFloat(heightSlider.value);
+            const horizontal = parseFloat(horizontalSlider.value);
+            const vertical = parseFloat(verticalHeightSlider.value);
+            const pan = scene.getPan();
+
+            objectInfo.innerHTML = `
+                <strong>Object ID:</strong> ${activeObjectId}<br>
+                <strong>Distance:</strong> ${distance}<br>
+                <strong>Height:</strong> ${height}<br>
+                <strong>Horizontal:</strong> ${horizontal}<br>
+                <strong>Vertical:</strong> ${vertical}<br>
+                <strong>Pan:</strong> ${pan.toFixed(1)}
+            `;
+        }
+
+        // Initial active object
+        updateObject();
+        updatePlacedObjectsList();
+
+        console.log('2.5D Voxel Display Demo initialized!');
+        console.log('Square viewport with horizon at 1/3 from bottom');
+        console.log('Use arrow keys ← → or the pan slider to see parallax effect!');
+    </script>
+</body>
+</html>

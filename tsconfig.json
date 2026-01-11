@@ -22,6 +22,6 @@
     },
     "types": ["node", "vitest/globals"]
   },
-  "include": ["src/**/*", "tests/**/*", "vite.config.ts"],
+  "include": ["src/**/*", "tests/**/*", "workspace/landscapeDisplay/**/*", "vite.config.ts"],
   "exclude": ["node_modules", "dist"]
 }

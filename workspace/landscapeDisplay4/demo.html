@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2.5D Calibrated Camera Studio</title>
+    <style>
+        body { 
+            margin: 0; 
+            background-color: #111; 
+            font-family: sans-serif; 
+            overflow: hidden; 
+        }
+        
+        /* The View Window */
+        #canvas-container {
+            width: 800px;
+            height: 800px; /* Square View */
+            margin: 20px auto;
+            position: relative;
+            background: #000;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+            overflow: hidden; /* Clips content outside the square */
+        }
+
+        /* The 1/4 Horizon Guide Line */
+        #horizon-guide {
+            position: absolute;
+            bottom: 25%; /* 1/4 from bottom */
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background-color: rgba(255, 0, 0, 0.3);
+            border-top: 1px dashed red;
+            pointer-events: none; /* Let mouse clicks pass through */
+            z-index: 10;
+        }
+        
+        #instructions {
+            text-align: center;
+            color: #aaa;
+            margin-top: 5px;
+            margin-bottom: 10px;
+        }
+
+        .workflow-step {
+            background-color: #2a2a2a;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 4px;
+            border-left: 4px solid #4fc3f7;
+        }
+
+        .workflow-step h3 {
+            margin: 0 0 10px 0;
+            color: #4fc3f7;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="instructions">
+    <b>Calibrated Camera with Lens Shift</b><br>
+    Align the scene to match your background image perspective.
+</div>
+
+<div id="canvas-container">
+    <div id="horizon-guide"></div>
+    <canvas id="canvas"></canvas>
+</div>
+
+<!-- Import Three.js and Lil-GUI -->
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
+import { CalibratedScene, exampleVoxelData } from './index.ts';
+
+// --- CONFIGURATION ---
+const VIEW_W = 800;
+const VIEW_H = 800;
+
+// 1. CANVAS SETUP
+const canvas = document.getElementById('canvas');
+canvas.width = VIEW_W;
+canvas.height = VIEW_H;
+
+// 2. SCENE SETUP
+const scene = new CalibratedScene({
+  backgroundImage: '../../artAssets/landscape2.png',
+  voxelData: exampleVoxelData,
+  cameraHeightMeters: 1.7,      // Real-world eye height
+  backgroundDistance: 1000,      // Distance to background in meters
+  fov: 50,                      // Field of view in degrees
+  horizonPercent: 0.25,         // 1/4 from bottom
+  ambientLightIntensity: 0.5,
+  directionalLightIntensity: 1.2,
+  shadowOpacity: 0.4
+}, canvas);
+
+// Track placed objects
+let placedObjects = [];
+let currentObjectId = null;
+
+// 3. GUI CONTROLS
+const gui = new GUI({ title: "Calibrated Camera" });
+const params = {
+    // Photomatch Phase
+    cameraHeight: 1.7,
+    fov: 50,
+    
+    // Populate Phase
+    objectDistance: 10,  // Distance in meters
+    objectX: 0,          // X position in meters
+    
+    // Action Phase
+    cameraScroll: 0
+};
+
+// --- PHOTOMATCH PHASE ---
+const folderPhotomatch = gui.addFolder('1. Photomatch (Calibration)');
+folderPhotomatch.add(params, 'cameraHeight', 0.5, 3.0).name('Camera Height (m)').onChange(val => {
+    scene.setCameraHeight(val);
+});
+folderPhotomatch.add(params, 'fov', 20, 80).name('FOV (degrees)').onChange(val => {
+    scene.setFOV(val);
+});
+
+// --- POPULATE PHASE ---
+const folderPopulate = gui.addFolder('2. Populate (Add Objects)');
+folderPopulate.add(params, 'objectDistance', 1, 100).name('Distance (m)').step(1);
+folderPopulate.add(params, 'objectX', -50, 50).name('X Position (m)').step(1);
+folderPopulate.add({ addObject: () => {
+    const id = scene.addVoxelObject(exampleVoxelData, params.objectX, params.objectDistance);
+    placedObjects.push({ id, x: params.objectX, distance: params.objectDistance });
+    currentObjectId = id;
+    updateObjectList();
+}}, 'addObject').name('Add Object');
+
+// --- ACTION PHASE ---
+const folderAction = gui.addFolder('3. Action (Parallax)');
+folderAction.add(params, 'cameraScroll', -50, 50).name('Camera X (m)').onChange(val => {
+    scene.setCameraPosition(val);
+});
+
+// Object list display
+const objectListDiv = document.createElement('div');
+objectListDiv.style.cssText = 'margin-top: 10px; padding: 10px; background: #333; border-radius: 4px; font-size: 11px; max-height: 150px; overflow-y: auto;';
+folderPopulate.add(objectListDiv, 'innerHTML').name('Placed Objects').listen();
+
+function updateObjectList() {
+    if (placedObjects.length === 0) {
+        objectListDiv.innerHTML = '<div style="color: #888;">No objects placed</div>';
+    } else {
+        objectListDiv.innerHTML = placedObjects.map((obj, idx) => 
+            `<div style="padding: 4px; margin-bottom: 2px; background: #444; border-radius: 2px;">
+                ${idx + 1}. X: ${obj.x.toFixed(1)}m, Distance: ${obj.distance}m
+                <button onclick="removeObject(${idx})" style="float: right; padding: 2px 6px; font-size: 10px; background: #f44336; border: none; color: white; cursor: pointer; border-radius: 2px;">Remove</button>
+            </div>`
+        ).join('');
+    }
+    gui.updateDisplay();
+}
+
+window.removeObject = (index) => {
+    const obj = placedObjects[index];
+    scene.removeVoxelObject(obj.id);
+    placedObjects.splice(index, 1);
+    updateObjectList();
+};
+
+updateObjectList();
+
+// 4. ANIMATION LOOP
+function animate() {
+    requestAnimationFrame(animate);
+    
+    // Subtle rotation for objects to show 3D nature
+    placedObjects.forEach(obj => {
+        const group = scene.getVoxelObject(obj.id);
+        if (group) {
+            group.rotation.y = Math.sin(Date.now() * 0.001 + obj.id.charCodeAt(0)) * 0.1;
+        }
+    });
+
+    scene.render();
+}
+animate();
+
+console.log('2.5D Calibrated Camera Studio initialized!');
+console.log('Step 1: Adjust Camera Height and FOV to match your background image');
+console.log('Step 2: Add objects at different distances');
+console.log('Step 3: Move Camera X to see parallax effect');
+</script>
+</body>
+</html>

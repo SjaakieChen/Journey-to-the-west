@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2.5D Voxel Landscape Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .subtitle {
+            color: rgba(255,255,255,0.9);
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 1.1em;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 20px;
+        }
+
+        .viewport-section {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        #viewport-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #f0f0f0;
+            border-radius: 8px;
+            padding: 20px;
+            min-height: 400px;
+        }
+
+        canvas {
+            border: 3px solid #667eea;
+            border-radius: 4px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .controls-section {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            max-height: 800px;
+            overflow-y: auto;
+        }
+
+        h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 1.5em;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+
+        h3 {
+            color: #764ba2;
+            margin-top: 20px;
+            margin-bottom: 10px;
+            font-size: 1.2em;
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #555;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            margin-bottom: 5px;
+        }
+
+        .value-display {
+            color: #667eea;
+            font-weight: bold;
+            font-size: 0.95em;
+        }
+
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1em;
+            margin: 5px;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .button-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+
+        .info-box {
+            background: #f8f9fa;
+            border-left: 4px solid #667eea;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+
+        .critical-warning {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+
+        .critical-warning strong {
+            color: #856404;
+        }
+
+        .info-box p, .critical-warning p {
+            margin: 5px 0;
+            font-size: 0.95em;
+            line-height: 1.5;
+        }
+
+        code {
+            background: #e9ecef;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+
+        .instructions {
+            background: #e7f3ff;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+
+        .instructions ul {
+            margin-left: 20px;
+            margin-top: 10px;
+        }
+
+        .instructions li {
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>2.5D Voxel Landscape Viewer</h1>
+        <p class="subtitle">Interactive parallax viewer with depth-based object placement</p>
+
+        <div class="main-content">
+            <div class="viewport-section">
+                <h2>Viewport</h2>
+                <div id="viewport-container"></div>
+
+                <div class="instructions">
+                    <strong>Controls:</strong>
+                    <ul>
+                        <li><code>← →</code> Arrow keys to move camera left/right</li>
+                        <li>Notice how objects at different depths move at different rates (parallax)</li>
+                        <li>Use the control panel to adjust parameters</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="controls-section">
+                <h2>Control Panel</h2>
+
+                <div class="critical-warning">
+                    <strong>⚠️ CRITICAL PARAMETERS</strong>
+                    <p>The following are hardcoded and should NOT be changed or the perspective will break:</p>
+                    <p><code>CAMERA_FOV: 50°</code></p>
+                    <p><code>EYE_HEIGHT: 1.7m</code></p>
+                    <p><code>HORIZON_RATIO: 0.25</code></p>
+                    <p><code>BACKGROUND_DISTANCE: 200m</code></p>
+                    <p><code>VIEWPORT_ASPECT: 1.0 (square)</code></p>
+                </div>
+
+                <h3>Camera Position</h3>
+                <div class="control-group">
+                    <label>X Position: <span class="value-display" id="camera-position-value">0.00</span>m</label>
+                    <div class="button-group">
+                        <button id="camera-left">← Move Left</button>
+                        <button id="camera-right">Move Right →</button>
+                        <button id="camera-reset">Reset Center</button>
+                    </div>
+                </div>
+
+                <h3>Viewport Settings</h3>
+                <div class="control-group">
+                    <label>Viewport Size: <span class="value-display" id="viewport-size-value">600px</span></label>
+                    <input type="range" id="viewport-size" min="300" max="800" value="600" step="50">
+                </div>
+
+                <h3>Voxel Settings</h3>
+                <div class="control-group">
+                    <label>Voxel Size: <span class="value-display" id="voxel-size-value">0.050</span>m</label>
+                    <input type="range" id="voxel-size" min="0.01" max="0.15" value="0.05" step="0.005">
+                    <p style="font-size: 0.85em; color: #666; margin-top: 5px;">
+                        Note: Changing this requires reloading objects
+                    </p>
+                </div>
+
+                <h3>Lighting</h3>
+                <div class="control-group">
+                    <label>Ambient Light: <span class="value-display" id="ambient-light-value">0.60</span></label>
+                    <input type="range" id="ambient-light" min="0" max="2" value="0.6" step="0.1">
+                </div>
+
+                <div class="control-group">
+                    <label>Directional Light: <span class="value-display" id="directional-light-value">0.80</span></label>
+                    <input type="range" id="directional-light" min="0" max="2" value="0.8" step="0.1">
+                </div>
+
+                <h3>Shadows</h3>
+                <div class="control-group">
+                    <label>Shadow Opacity: <span class="value-display" id="shadow-opacity-value">0.30</span></label>
+                    <input type="range" id="shadow-opacity" min="0" max="1" value="0.3" step="0.05">
+                </div>
+
+                <h3>Object Management</h3>
+                <div class="button-group">
+                    <button id="reload-objects">Reload Objects</button>
+                    <button id="clear-objects">Clear All</button>
+                </div>
+
+                <div class="info-box">
+                    <strong>💡 Console Commands</strong>
+                    <p>Open browser console and try:</p>
+                    <p><code>addObject(x, height, depth, scale)</code></p>
+                    <p>Example: <code>addObject(3, 0, 10, 1.2)</code></p>
+                    <p>This places an object 3m right, 0m high, 10m deep, at 1.2x scale</p>
+                </div>
+
+                <div class="info-box">
+                    <strong>📐 How Placement Works</strong>
+                    <p><strong>x:</strong> Left/right position (negative = left, positive = right)</p>
+                    <p><strong>height:</strong> Height above ground in meters</p>
+                    <p><strong>depth:</strong> Distance from camera (larger = farther away)</p>
+                    <p><strong>scale:</strong> Size multiplier (1.0 = normal size)</p>
+                    <p style="margin-top: 10px; font-style: italic;">
+                        The system automatically handles perspective scaling and parallax!
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Load your bundled JavaScript here -->
+    <!-- For development, you'll need to bundle demo.ts with a tool like Vite, Webpack, or esbuild -->
+    <script type="module" src="./demo.js"></script>
+</body>
+</html>
