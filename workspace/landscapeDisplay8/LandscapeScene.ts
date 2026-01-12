@@ -13,6 +13,11 @@ export class LandscapeScene {
     
     // Limits for viewer movement
     private maxViewerX: number = 0;
+    private parallaxFactor: number = 0;
+    
+    // Limits for head rotation
+    private readonly maxHeadYaw = 30;   // Degrees Left/Right
+    private readonly maxHeadPitch = 15; // Degrees Up (No Down)
 
     constructor(config: LandscapeConfig) {
         this.config = config;
@@ -63,13 +68,13 @@ export class LandscapeScene {
         this.sunLight.castShadow = true;
 
         // SHADOW TUNING FOR 2.5D
-        // Since we have a deep view (200m), we need a large shadow map
+        // Since we have a deep view (2000m), we need a large shadow map
         this.sunLight.shadow.mapSize.width = 4096;
         this.sunLight.shadow.mapSize.height = 4096;
         
-        // The shadow camera frustum needs to cover the objects
-        // We assume objects are between Z=0 and Z=200
-        const d = 150; 
+        // The shadow camera frustum needs to cover objects up to 300m
+        // We assume objects are between Z=0 and Z=300
+        const d = 150; // Covers 300m total (150m each direction)
         this.sunLight.shadow.camera.left = -d;
         this.sunLight.shadow.camera.right = d;
         this.sunLight.shadow.camera.top = d;
@@ -82,90 +87,197 @@ export class LandscapeScene {
     }
 
     private setupEnvironment() {
-        // A. Shadow Floor (The "Ground" catcher)
-        // It needs to be huge to catch shadows from objects placed near the 200m mark
-        // We use ShadowMaterial so it is transparent but renders the shadow
-        const floorGeo = new THREE.PlaneGeometry(1000, 1000); 
+        // 1. Shadow Floor (Stays exactly the same)
+        const floorGeo = new THREE.PlaneGeometry(2000, 2000); 
         floorGeo.rotateX(-Math.PI / 2);
-        
         const floorMat = new THREE.ShadowMaterial({ opacity: 0.3, color: 0x000000 });
         const floor = new THREE.Mesh(floorGeo, floorMat);
         floor.position.y = 0;
         floor.receiveShadow = true;
         this.scene.add(floor);
 
-        // B. Background Image
+        // 2. Background Image
         const loader = new THREE.TextureLoader();
         loader.load(this.config.backgroundUrl, (texture) => {
             texture.colorSpace = THREE.SRGBColorSpace;
             
-            // 1. Calculate Physical Dimensions of the Background Plane
-            // We need it to fill the vertical FOV exactly at distance = 200m
-            const vFOV = THREE.MathUtils.degToRad(this.camera.fov);
+            // --- THE CRITICAL MATH (CYLINDRICAL GEOMETRY) ---
+            
+            const ratio = this.config.horizonRatio;
             const dist = this.config.backgroundDistance;
-            
-            // Height = 2 * dist * tan(fov/2)
-            const visibleHeight = 2 * dist * Math.tan(vFOV / 2);
-            
-            // Image is 21:9 ratio
-            const bgAspectRatio = 21 / 9; 
-            const bgWidth = visibleHeight * bgAspectRatio;
+            const vFOV = THREE.MathUtils.degToRad(this.camera.fov);
 
-            const geometry = new THREE.PlaneGeometry(bgWidth, visibleHeight);
+            // 1. Calculate Heights (Same as before)
+            const visibleFrustumHeight = 2 * dist * Math.tan(vFOV / 2);
+            const planeHeight = visibleFrustumHeight / (2 * ratio);
+            
+            // 2. Calculate Width / Arc Length
+            const bgAspectRatio = 21 / 9;
+            const arcLength = planeHeight * bgAspectRatio;
+
+            // 3. CURVED GEOMETRY LOGIC
+            // Calculate how many radians this image covers at this distance
+            const thetaLength = arcLength / dist;
+            
+            // We start the segment centered (Start angle = -Theta/2)
+            const thetaStart = -thetaLength / 2; // Centered back
+
+            // Create Cylinder: radiusTop, radiusBottom, height, radialSegments, heightSegments, openEnded, thetaStart, thetaLength
+            // We use 'dist' as the radius.
+            const geometry = new THREE.CylinderGeometry(
+                dist, dist, planeHeight, 
+                64, 1, 
+                true, // Open ended (no top/bottom caps)
+                thetaStart, // Start angle (centered back)
+                thetaLength       // Total angle width
+            );
+
+            // 4. Invert it to see the inside
+            geometry.scale(-1, 1, 1); 
+
             const material = new THREE.MeshBasicMaterial({ map: texture, depthWrite: false });
             this.bgPlane = new THREE.Mesh(geometry, material);
 
-            // 2. Position the Plane
-            this.bgPlane.position.z = -dist;
+            // 5. Position
+            // Z is 0 because the cylinder radius *is* the distance. 
+            // The mesh origin is the center of the cylinder.
+            this.bgPlane.position.z = 0; 
+            
+            // Horizon Align (Same math applies to Y)
+            this.bgPlane.position.y = this.config.humanHeight + (0.5 - ratio) * planeHeight;
 
-            // 3. Align Horizon
-            // Image Horizon is at 0.25 (1/4th from bottom).
-            // World Horizon is at Camera Height (1.7m).
-            // Math: PlaneY = CamHeight + (HorizonRatio * PlaneHeight)
-            // Note: HorizonRatio here is the offset from center.
-            // Center is 0. Bottom is -0.5. Horizon is at -0.5 + 0.25 = -0.25 relative to height.
-            // We need that -0.25 point to align with 1.7m.
-            // CenterY + (-0.25 * H) = 1.7
-            // CenterY = 1.7 + 0.25 * H
-            
-            this.bgPlane.position.y = this.config.humanHeight + (0.25 * visibleHeight);
-            
+            // Rotate to face camera correctly (180 deg)
+            this.bgPlane.rotation.y = Math.PI;
+
             this.scene.add(this.bgPlane);
 
-            // 4. Calculate Limits for Viewer Movement (Parallax clamping)
-            // View Window is square (Aspect 1).
-            // Visible width at depth = visibleHeight * 1.
-            // Background width = visibleHeight * 2.33.
-            // Slack = bgWidth - visibleHeight.
-            this.maxViewerX = (bgWidth - visibleHeight) / 2;
+            // 6. Limits
+            this.calculateWalkLimits(arcLength, dist);
         });
+    }
+
+    /**
+     * Calculate walk limits accounting for head turn buffer (cylindrical geometry).
+     * Reserves space for head turning to prevent void visibility.
+     * @param arcLength Arc length of the background cylinder segment
+     * @param radius Radius of the cylinder (backgroundDistance)
+     */
+    private calculateWalkLimits(arcLength: number, radius: number): void {
+        // 1. Calculate Required Angles
+        const halfFovRad = THREE.MathUtils.degToRad(this.camera.fov / 2);
+        const maxYawRad = THREE.MathUtils.degToRad(this.maxHeadYaw);
+
+        // 2. Total Angle needed from center
+        // We multiply by 1.1 as a 10% safety margin to prevent corner-peeking
+        const requiredHalfAngle = (halfFovRad + maxYawRad) * 1.1;
+        
+        // 3. Available Angle on the image (Half of it)
+        const availableHalfAngle = (arcLength / radius) / 2;
+
+        // 4. Angle Slack (How much we can rotate the world before running out)
+        const slackAngle = Math.max(0, availableHalfAngle - requiredHalfAngle);
+
+        // 5. Convert Angle back to Meters (Arc Length = Radius * Angle)
+        const physicalSlackMeters = slackAngle * radius;
+
+        // 6. Apply Parallax
+        const virtDist = this.config.virtualDistance;
+        const distanceRatio = virtDist / radius;
+
+        this.maxViewerX = physicalSlackMeters * distanceRatio;
+        this.parallaxFactor = 1 - (radius / virtDist);
+
+        console.log(`Max Walk: +/- ${this.maxViewerX.toFixed(2)}m (Curved)`);
     }
 
     /**
      * Add a Voxel Object to the scene.
      * @param object3D The Mesh Group
-     * @param x Lateral position in meters (Left is negative, Right is positive)
-     * @param zDepth Distance FROM viewer in meters (Positive value = meters away)
-     * @param yHeight Optional vertical offset (0 is ground)
+     * @param perceivedXOffset Lateral position in meters (Left is negative, Right is positive)
+     * @param perceivedDepth Distance FROM viewer in meters (Positive value = meters away)
+     * @param perceivedVerticalElevation Optional vertical offset (0 is ground)
      */
-    public placeObject(object3D: THREE.Object3D, x: number, zDepth: number, yHeight: number = 0) {
+    public placeObject(object3D: THREE.Object3D, perceivedXOffset: number, perceivedDepth: number, perceivedVerticalElevation: number = 0) {
         // Convert "Depth from view" to ThreeJS Z coordinate
         // View is at 0, looking at -Z.
         // So 50m depth = Z: -50
-        object3D.position.set(x, yHeight, -zDepth);
+        object3D.position.set(perceivedXOffset, perceivedVerticalElevation, -perceivedDepth);
         this.scene.add(object3D);
+    }
+
+    /**
+     * Remove a specific object from the scene.
+     * @param object3D The object to remove
+     */
+    public removeObject(object3D: THREE.Object3D): void {
+        this.scene.remove(object3D);
+    }
+
+    /**
+     * Clear all placed objects from the scene (keeps background and floor).
+     * @param objects Array of objects to remove
+     */
+    public clearObjects(objects: THREE.Object3D[]): void {
+        objects.forEach(obj => {
+            this.scene.remove(obj);
+        });
+    }
+
+    /**
+     * Get the maximum viewer X position (walking limit).
+     * Returns 0 if background hasn't loaded yet.
+     */
+    public getMaxViewerX(): number {
+        return this.maxViewerX;
+    }
+
+    /**
+     * Get the renderer DOM element for attaching event listeners.
+     */
+    public getRendererElement(): HTMLElement | null {
+        return this.renderer.domElement;
+    }
+
+    /**
+     * Turns the head (camera rotation).
+     * @param yawDeg Horizontal turn (-30 to 30 degrees)
+     * @param pitchDeg Vertical turn (0 to 15 degrees). POSITIVE ONLY (no downward tilt).
+     */
+    public setHeadLook(yawDeg: number, pitchDeg: number): void {
+        // 1. Clamp Horizontal (Yaw)
+        const yaw = Math.max(-this.maxHeadYaw, Math.min(this.maxHeadYaw, yawDeg));
+        
+        // 2. Clamp Vertical (Pitch)
+        // Min is 0 (Horizon). Max is 15 (Up). 
+        // We do NOT allow negative values (Looking down).
+        const pitch = Math.max(0, Math.min(this.maxHeadPitch, pitchDeg));
+
+        // 3. Apply Rotation (YXZ order)
+        this.camera.rotation.set(
+            THREE.MathUtils.degToRad(pitch), // X axis (Pitch)
+            THREE.MathUtils.degToRad(yaw),   // Y axis (Yaw)
+            0,                               // Z axis (Roll)
+            'YXZ'
+        );
     }
 
     /**
      * Move the viewer left/right. 
      * Handles clamping to prevent seeing past background edges.
+     * Implements parallax scrolling: background moves with camera but slower.
      */
     public setViewerPosition(xInMeters: number) {
         if (!this.bgPlane) return; // Not loaded yet
         
-        // Clamp to prevent overshoot
+        // Clamp against new large maxViewerX (scaled by virtual distance)
         const clampedX = Math.max(-this.maxViewerX, Math.min(this.maxViewerX, xInMeters));
+        
+        // Move camera normally
         this.camera.position.x = clampedX;
+        
+        // Move background plane with parallax (slower than camera)
+        // If camera moves 100m, background moves 90m (for parallaxFactor = 0.9)
+        this.bgPlane.position.x = clampedX * this.parallaxFactor;
     }
 
     public setSunPosition(azimuthDeg: number, elevationDeg: number) {
@@ -178,6 +290,151 @@ export class LandscapeScene {
             r * Math.cos(phi),
             r * Math.sin(phi) * Math.sin(theta)
         );
+    }
+
+    /**
+     * Change the background image and rebuild the background plane.
+     * @param imageUrl The URL of the new background image
+     */
+    public async setBackgroundImage(imageUrl: string): Promise<void> {
+        return new Promise((resolve, reject) => {
+            // Remove old background plane if it exists
+            if (this.bgPlane) {
+                this.scene.remove(this.bgPlane);
+                if (this.bgPlane.geometry) {
+                    this.bgPlane.geometry.dispose();
+                }
+                const material = this.bgPlane.material as THREE.MeshBasicMaterial;
+                if (material.map) {
+                    material.map.dispose();
+                }
+                material.dispose();
+                this.bgPlane = null;
+            }
+
+            // Load new texture
+            const loader = new THREE.TextureLoader();
+            loader.load(
+                imageUrl,
+                (texture) => {
+                    texture.colorSpace = THREE.SRGBColorSpace;
+                    
+                    // Calculate cylinder dimensions using current horizonRatio
+                    const ratio = this.config.horizonRatio;
+                    const dist = this.config.backgroundDistance;
+                    const vFOV = THREE.MathUtils.degToRad(this.camera.fov);
+                    
+                    // 1. Calculate Heights
+                    const visibleFrustumHeight = 2 * dist * Math.tan(vFOV / 2);
+                    const planeHeight = visibleFrustumHeight / (2 * ratio);
+                    
+                    // 2. Calculate Arc Length
+                    const bgAspectRatio = 21 / 9;
+                    const arcLength = planeHeight * bgAspectRatio;
+
+                    // 3. CURVED GEOMETRY LOGIC
+                    const thetaLength = arcLength / dist;
+                    const thetaStart = -thetaLength / 2;
+
+                    // Create Cylinder
+                    const geometry = new THREE.CylinderGeometry(
+                        dist, dist, planeHeight, 
+                        64, 1, 
+                        true, // Open ended
+                        thetaStart,
+                        thetaLength
+                    );
+
+                    // Invert to see inside
+                    geometry.scale(-1, 1, 1);
+
+                    const material = new THREE.MeshBasicMaterial({ map: texture, depthWrite: false });
+                    this.bgPlane = new THREE.Mesh(geometry, material);
+
+                    // Position
+                    this.bgPlane.position.z = 0;
+                    this.bgPlane.position.y = this.config.humanHeight + (0.5 - ratio) * planeHeight;
+                    this.bgPlane.rotation.y = Math.PI;
+                    
+                    this.scene.add(this.bgPlane);
+
+                    // Recalculate parallax factor and walk limits accounting for head turn buffer
+                    this.calculateWalkLimits(arcLength, dist);
+                    
+                    resolve();
+                },
+                undefined,
+                (error) => {
+                    reject(new Error(`Failed to load background image: ${error}`));
+                }
+            );
+        });
+    }
+
+    /**
+     * Update the horizon ratio and rebuild the background plane.
+     * @param horizonRatio The new horizon ratio (0.0 to 0.5)
+     */
+    public setHorizonRatio(horizonRatio: number) {
+        if (!this.bgPlane) return; // Background not loaded yet
+        
+        // Update config
+        this.config.horizonRatio = horizonRatio;
+        
+        // Get the texture from the existing material
+        const material = this.bgPlane.material as THREE.MeshBasicMaterial;
+        const texture = material.map;
+        if (!texture) return;
+        
+        // Remove old plane from scene
+        this.scene.remove(this.bgPlane);
+        
+        // Dispose old geometry
+        if (this.bgPlane.geometry) {
+            this.bgPlane.geometry.dispose();
+        }
+        
+        // Recalculate cylinder dimensions
+        const ratio = this.config.horizonRatio;
+        const dist = this.config.backgroundDistance;
+        const vFOV = THREE.MathUtils.degToRad(this.camera.fov);
+        
+        // 1. Calculate Heights
+        const visibleFrustumHeight = 2 * dist * Math.tan(vFOV / 2);
+        const planeHeight = visibleFrustumHeight / (2 * ratio);
+        
+        // 2. Calculate Arc Length
+        const bgAspectRatio = 21 / 9;
+        const arcLength = planeHeight * bgAspectRatio;
+
+        // 3. CURVED GEOMETRY LOGIC
+        const thetaLength = arcLength / dist;
+        const thetaStart = -thetaLength / 2;
+        
+        // Create new geometry
+        const geometry = new THREE.CylinderGeometry(
+            dist, dist, planeHeight, 
+            64, 1, 
+            true, // Open ended
+            thetaStart,
+            thetaLength
+        );
+
+        // Invert to see inside
+        geometry.scale(-1, 1, 1);
+        
+        this.bgPlane = new THREE.Mesh(geometry, material);
+        
+        // Position
+        this.bgPlane.position.z = 0;
+        this.bgPlane.position.y = this.config.humanHeight + (0.5 - ratio) * planeHeight;
+        this.bgPlane.rotation.y = Math.PI;
+        
+        // Add to scene
+        this.scene.add(this.bgPlane);
+        
+        // Recalculate parallax factor and walk limits accounting for head turn buffer
+        this.calculateWalkLimits(arcLength, dist);
     }
 
     private animate = () => {

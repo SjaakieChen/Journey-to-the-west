@@ -23,5 +23,6 @@ export interface LandscapeConfig {
     humanHeight: number;       // Camera height (e.g., 1.7m)
     viewWindowSize: number;    // Pixel dimensions (Square)
     horizonRatio: number;      // 0.25 for 1/4th from bottom
-    backgroundDistance: number;// 200m
+    backgroundDistance: number;// 200m (physical distance for shadows/horizon)
+    virtualDistance: number;   // 2000m+ (virtual distance for parallax effect)
 }
