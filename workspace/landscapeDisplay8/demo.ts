@@ -220,12 +220,39 @@ export async function initLandscape8Demo() {
     
     // Object Placement Controls
     const objFolder = gui.addFolder('Place Object');
-    objFolder.add(params, 'objXOffset', -50, 50).name('Perceived X Offset (meters)').onChange(() => {
+    
+    // Create X Controller with large initial range (will be updated dynamically)
+    const xCtrl = objFolder.add(params, 'objXOffset', -2000, 2000).name('Perceived X Offset (meters)').onChange(() => {
         updatePreviewPosition();
     });
-    objFolder.add(params, 'objDepth', 1, 150).name('Perceived Depth (meters)').onChange(() => {
+    
+    // Helper to update placement limits based on depth
+    function updatePlacementLimits(depth: number) {
+        // Get the combined World Limit (Walk + Cylinder)
+        const worldLimit = landscape.getWorldPlacementLimit(depth);
+        
+        // Update Slider Min/Max
+        xCtrl.min(-worldLimit);
+        xCtrl.max(worldLimit);
+        
+        // Clamp current value if it's now out of bounds
+        if (params.objXOffset > worldLimit) params.objXOffset = worldLimit;
+        if (params.objXOffset < -worldLimit) params.objXOffset = -worldLimit;
+        
+        xCtrl.updateDisplay();
+    }
+    
+    // Create Depth Controller with dynamic X range update
+    objFolder.add(params, 'objDepth', 1, 150).name('Perceived Depth (meters)').onChange((newDepth: number) => {
+        updatePlacementLimits(newDepth);
         updatePreviewPosition();
     });
+    
+    // Initial call to set correct limits
+    updatePlacementLimits(params.objDepth);
+    
+    // Update limits after delay to handle async maxViewerX loading
+    setTimeout(() => updatePlacementLimits(params.objDepth), 500);
     objFolder.add(params, 'objVerticalElevation', 0, 10).name('Perceived Vertical Elevation (meters)').onChange(() => {
         updatePreviewPosition();
     });
@@ -282,12 +309,25 @@ export async function initLandscape8Demo() {
 
     // Mouse movement for head look
     let isMouseDown = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragStartYaw = 0;
+    let dragStartPitch = 0;
     const rendererElement = landscape.getRendererElement();
     
     if (rendererElement) {
         // Track mouse down to enable head look
-        rendererElement.addEventListener('mousedown', () => {
+        rendererElement.addEventListener('mousedown', (e: MouseEvent) => {
             isMouseDown = true;
+            
+            // Capture drag start position
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
+            
+            // Capture current head look angles
+            const currentHeadLook = landscape.getHeadLook();
+            dragStartYaw = currentHeadLook.yaw;
+            dragStartPitch = currentHeadLook.pitch;
         });
         
         rendererElement.addEventListener('mouseup', () => {
@@ -303,24 +343,21 @@ export async function initLandscape8Demo() {
             if (!isMouseDown) return;
             
             const rect = rendererElement.getBoundingClientRect();
-            const centerX = rect.left + rect.width / 2;
-            const centerY = rect.top + rect.height / 2;
             
-            // Calculate offset from center
-            const offsetX = e.clientX - centerX;
-            const offsetY = centerY - e.clientY; // Inverted: mouse up = positive pitch
+            // Calculate relative movement from drag start
+            const deltaX = e.clientX - dragStartX;
+            const deltaY = dragStartY - e.clientY; // Inverted: mouse up = positive pitch
             
-            // Normalize to [-1, 1] range
-            const normalizedX = Math.max(-1, Math.min(1, offsetX / (rect.width / 2)));
-            const normalizedY = Math.max(-1, Math.min(1, offsetY / (rect.height / 2)));
+            // Calculate sensitivity based on renderer size
+            // Map movement to degrees: full width/height = max yaw/pitch range
+            const yawSensitivity = 60 / rect.width; // 60 degrees total range (-30 to +30)
+            const pitchSensitivity = 15 / rect.height; // 15 degrees total range (0 to 15)
             
-            // Map to degrees
-            // Yaw: -30 to 30 degrees (left/right)
-            // Pitch: 0 to 15 degrees (up only, no down)
-            const targetYaw = normalizedX * 30;
-            const targetPitch = Math.max(0, normalizedY * 15); // Clamp to 0-15 (no negative)
+            // Apply relative movement to drag start head look angles
+            const targetYaw = dragStartYaw + deltaX * yawSensitivity;
+            const targetPitch = dragStartPitch + deltaY * pitchSensitivity;
             
-            // Update params and apply head look
+            // Update params and apply head look (clamping happens in setHeadLook)
             params.headYaw = targetYaw;
             params.headPitch = targetPitch;
             landscape.setHeadLook(targetYaw, targetPitch);
