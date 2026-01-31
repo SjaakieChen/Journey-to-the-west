@@ -12,7 +12,9 @@
  * API Key: Loaded from VITE_GEMINI_API_KEY environment variable
  */
 
+import * as path from 'path';
 import { GoogleGenAI } from '@google/genai';
+import { generateImage, generateImageTool } from '../../src/gemini/generateImage';
 
 // Load .env file synchronously for Node.js
 // Note: In ES modules, we need to use dotenv/config or load it before other imports
@@ -853,6 +855,118 @@ async function testFunctionCallingMultiTurn(
   }
 }
 
+/**
+ * Test 7: Image generation via function call (generate_image tool)
+ * Models call generate_image; we execute it using Nano Banana via the legacy
+ * generateContent API. Callers only use Interactions API.
+ */
+async function testImageGenerationViaFunctionCall(
+  client: GoogleGenAI,
+  model: string
+): Promise<TestResult> {
+  const testName = 'Function Calling - Image Generation via generate_image';
+
+  const prompt =
+    'Generate an image of a Chinese temple in a mountain landscape for a Journey to the West game.';
+
+  const saveToPath = path.join(process.cwd(), 'temp', 'generated-image.png');
+
+  try {
+    const { result: finalInteraction, duration } = await measureTime(async () => {
+      let interaction = await client.interactions.create({
+        model,
+        input: prompt,
+        tools: [generateImageTool],
+      });
+
+      if (!('outputs' in interaction) || !interaction.outputs) {
+        throw new Error('Invalid interaction response: no outputs');
+      }
+
+      const generateImageCalls = interaction.outputs.filter(
+        (o: any) => o.type === 'function_call' && o.name === 'generate_image'
+      );
+
+      if (generateImageCalls.length === 0) {
+        // Model didn't call generate_image - return interaction as-is
+        return interaction;
+      }
+
+      const functionResults: any[] = [];
+      for (let i = 0; i < generateImageCalls.length; i++) {
+        const fc = generateImageCalls[i];
+        const promptArg = (fc as any).arguments?.prompt ?? prompt;
+        const outputPath =
+          generateImageCalls.length === 1
+            ? saveToPath
+            : path.join(process.cwd(), 'temp', `generated-image-${i}.png`);
+        const result = await generateImage(client, promptArg, { saveToPath: outputPath });
+        functionResults.push({
+          type: 'function_result' as const,
+          name: (fc as any).name,
+          call_id: (fc as any).id,
+          result: JSON.stringify(
+            result.success
+              ? {
+                  success: true,
+                  message: 'Image generated successfully',
+                  ...(result.savedTo && { savedTo: result.savedTo }),
+                }
+              : { success: false, error: result.error }
+          ),
+        });
+      }
+
+      interaction = await client.interactions.create({
+        model,
+        previous_interaction_id: interaction.id,
+        input: functionResults,
+      });
+
+      return interaction;
+    });
+
+    if (!finalInteraction || typeof finalInteraction !== 'object') {
+      throw new Error('Invalid interaction response: interaction is not an object');
+    }
+
+    if (!('outputs' in finalInteraction) || !finalInteraction.outputs) {
+      return {
+        testName,
+        model,
+        success: false,
+        duration: 0,
+        error: 'Interaction completed but no outputs available',
+      };
+    }
+
+    const generateImageCalls = (finalInteraction.outputs as any[]).filter(
+      (o) => o.type === 'function_call' && o.name === 'generate_image'
+    );
+    const textOutput = (finalInteraction.outputs as any[]).find((o) => o.type === 'text');
+
+    return {
+      testName,
+      model,
+      success: true,
+      duration,
+      data: {
+        generateImageCalled: generateImageCalls.length > 0,
+        hasTextResponse: !!textOutput,
+        textResponse: textOutput?.text,
+      },
+    };
+  } catch (error: any) {
+    return {
+      testName,
+      model,
+      success: false,
+      duration: 0,
+      error: error.message || String(error),
+    };
+  }
+}
+
 // ============================================================================
 // Test Runner
 // ============================================================================
@@ -954,6 +1068,16 @@ async function runAllTests(): Promise<void> {
     await new Promise(resolve => setTimeout(resolve, 1000));
   }
   
+  // Image Generation via Function Call
+  console.log('\n\n🖼️ IMAGE GENERATION (generate_image tool)');
+  console.log('-'.repeat(80));
+  console.log('\nRunning: testImageGenerationViaFunctionCall...');
+  console.log(`  Testing ${MODELS.FLASH}...`);
+  const imageGenResult = await testImageGenerationViaFunctionCall(client, MODELS.FLASH);
+  allResults.push(imageGenResult);
+  logResult(imageGenResult);
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  
   // Summary
   console.log('\n\n' + '='.repeat(80));
   console.log('TEST SUMMARY');
@@ -1047,6 +1171,7 @@ export {
   testFunctionCallingBasic,
   testFunctionCallingComplex,
   testFunctionCallingMultiTurn,
+  testImageGenerationViaFunctionCall,
   MODELS,
   type TestResult,
   type ComparisonResult,
