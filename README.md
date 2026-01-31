@@ -40,8 +40,28 @@ pnpm install
 pnpm dev
 ```
 
+This starts the dev server at **http://localhost:3000**. All demos and HTML pages work via localhost.
+
 - **Build**: `pnpm build`
 - **Test**: `pnpm test`
+
+## Running Demos (localhost)
+
+Run `pnpm dev`, then open these URLs in your browser:
+
+| Page | URL | Purpose |
+|------|-----|---------|
+| 2.5D Landscape Viewer | http://localhost:3000/src/landscapeDisplay/index.html | Main 2.5D voxel viewer: parallax background, head look, object placement |
+| Horizon Detection Test | http://localhost:3000/src/landscapeDisplay/horizon-test.html | Test horizon detection on uploaded images |
+| Terrain Testing Dashboard | http://localhost:3000/src/world-manipulation/testing-dashboard.html | Interactive terrain generation: noise, cellular, dungeons, hybrid |
+
+## Running Tests
+
+| Command | Purpose |
+|---------|---------|
+| `pnpm test` | Run all unit tests (Vitest): world-manipulation, grids, cells, clusters |
+| `pnpm test:gemini` | Run Gemini Interactions API tests (requires `GEMINI_API_KEY`) |
+| `pnpm test:multiturn` | Run multiturn conversation tests |
 
 ## Project Structure
 
